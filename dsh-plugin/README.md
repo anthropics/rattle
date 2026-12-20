@@ -77,7 +77,7 @@ Under **Settings → Rattle**, or by editing the `config` of the `dsh-rattle` ro
 | `rattlePath` | `''` | The rattle executable. Empty uses `rattle/build/rattle`. |
 | `defaultTimeoutMs` | `120000` | Default tool timeout. |
 | `maxTimeoutMs` | `1800000` | Maximum tool timeout. |
-| `allowUnproved` | `false` | Let the `build` action append `--unproved` (fastest, no guarantees). |
+| `allowUnproved` | `false` | Deprecated. Accepted for compatibility and ignored by Bazel builds. |
 | `language` | `auto` | Interface language: `auto` / `zh` / `en`. |
 
 Every field is volatile: changes apply immediately without restarting DSH.
@@ -88,7 +88,7 @@ Every field is volatile: changes apply immediately without restarting DSH.
 |---|---|---|
 | `status` | — | Probes bazel / antt / rattle and reports paths and hints. |
 | `dev` | `bazel run <target> [-- --only PREFIX]` | Proof / dev loop; `only` runs just functions with that name prefix. |
-| `build` | `bazel build <target>` | Build; appends `--unproved` when `allowUnproved` is on. |
+| `build` | `bazel build <target>` | Bazel uses the target’s proof settings. To skip proofs, select a target defined with `proved = False`. Only the standalone `rattle build` accepts `--unproved`. |
 | `test` | `bazel test <target>` | Run tests. |
 | `antt-check` | `antt check <file>` | Check one `.antt` file. |
 
@@ -97,8 +97,8 @@ Parameters: `action` (required), `target`, `only`, `workdir`, `timeout_ms`, `ext
 Typical use, matching the proof loop in `skills/rattle`:
 
 ```
-rattle(action="dev", target="//tests/programs/cat.dev")
-rattle(action="dev", target="//tests/programs/cat.dev", only="find")
+rattle(action="dev", target="//tests/programs/cat:cat.dev")
+rattle(action="dev", target="//tests/programs/cat:cat.dev", only="write_all")
 rattle(action="antt-check", target="src/Foo.antt")
 ```
 

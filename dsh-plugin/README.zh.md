@@ -80,7 +80,7 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 | `rattlePath` | `''` | rattle 可执行文件。留空则用 `rattle/build/rattle`。 |
 | `defaultTimeoutMs` | `120000` | 工具默认超时。 |
 | `maxTimeoutMs` | `1800000` | 工具允许的最大超时。 |
-| `allowUnproved` | `false` | 允许 `build` 动作追加 `--unproved`（最快，但不提供任何保证）。 |
+| `allowUnproved` | `false` | 已弃用。旧配置仍可读取，Bazel 构建忽略此项。 |
 | `language` | `auto` | 界面语言：`auto` / `zh` / `en`。 |
 
 所有字段都是 volatile：改完立即生效，无需重启 DSH。
@@ -91,7 +91,7 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 |---|---|---|
 | `status` | — | 探测 bazel / antt / rattle 是否就绪，返回路径与提示。 |
 | `dev` | `bazel run <target> [-- --only PREFIX]` | 证明 / dev 循环；`only` 只跑名字以该前缀开头的函数。 |
-| `build` | `bazel build <target>` | 构建；`allowUnproved` 打开时追加 `--unproved`。 |
+| `build` | `bazel build <target>` | 按目标定义构建。跳过证明时请选择设置了 `proved = False` 的目标。`--unproved` 仅适用于独立的 `rattle build` 命令。 |
 | `test` | `bazel test <target>` | 运行测试。 |
 | `antt-check` | `antt check <file>` | 检查一个 `.antt` 文件。 |
 
@@ -100,8 +100,8 @@ node scripts/gen-market-index.mjs      # 按当前 package.json 重新生成 mar
 典型用法（对应 `skills/rattle` 里的证明循环）：
 
 ```
-rattle(action="dev", target="//tests/programs/cat.dev")
-rattle(action="dev", target="//tests/programs/cat.dev", only="find")
+rattle(action="dev", target="//tests/programs/cat:cat.dev")
+rattle(action="dev", target="//tests/programs/cat:cat.dev", only="write_all")
 rattle(action="antt-check", target="src/Foo.antt")
 ```
 

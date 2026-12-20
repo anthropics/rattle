@@ -24,7 +24,6 @@ export function buildCommandPlan(input) {
     repoRoot = '.',
     bazelPath = 'bazel',
     anttPath = 'antt',
-    allowUnproved = false,
     timeoutMs = 120000,
   } = input
 
@@ -42,7 +41,7 @@ export function buildCommandPlan(input) {
     }
   }
 
-  if (target === '') throw new Error(`${action} 需要 target：Bazel 目标，例如 //tests/programs/cat.dev`)
+  if (target === '') throw new Error(`${action} 需要 target：Bazel 目标，例如 //tests/programs/cat:cat.dev`)
 
   let args
   if (action === 'dev') {
@@ -50,8 +49,10 @@ export function buildCommandPlan(input) {
     if (only !== '') args.push('--', '--only', only)
     args.push(...extraArgs)
   } else if (action === 'build') {
+    if (extraArgs.includes('--unproved')) {
+      throw new Error('--unproved 仅适用于 rattle build。请移除此参数，或选择在 BUILD.bazel 中设置了 proved = False 的目标。')
+    }
     args = ['build', target, ...extraArgs]
-    if (allowUnproved && !args.includes('--unproved')) args.push('--unproved')
   } else if (action === 'test') {
     args = ['test', target, ...extraArgs]
   } else {
@@ -87,7 +88,7 @@ export function createRattleTool(service) {
         },
         target: {
           type: 'string',
-          description: 'Bazel 目标（如 //tests/programs/cat.dev）或 antt-check 的文件路径。status 不需要。',
+          description: 'Bazel 目标（如 //tests/programs/cat:cat.dev）或 antt-check 的文件路径。status 不需要。',
         },
         only: {
           type: 'string',
