@@ -26,6 +26,8 @@ mod ahead;
 mod audit;
 mod block;
 mod call;
+// Not con.rs: Windows cannot create a file named CON.
+#[path = "constructors.rs"]
 mod con;
 mod cube;
 mod cx;

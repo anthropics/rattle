@@ -1573,7 +1573,8 @@ fn override_edges(
     }
     for (i, local) in locals.iter().enumerate() {
         let Some(local) = local else { continue };
-        let Some(text) = read_override(&dir.join(module).join(format!("{local}.antt"))) else {
+        let Some(text) = read_override(&dir.join(module).join(crate::names::override_file(local)))
+        else {
             continue;
         };
         let words = words_cited(&text);
@@ -1839,9 +1840,11 @@ pub fn ordered_units(em: &Emitter<'_>, module: &str) -> Vec<(QName, bool)> {
         // equations (unlift::plan_infinitary); not where it has a hand-written override
         if members.len() == 1
             && !em.overrides.as_ref().is_some_and(|dir| {
-                em.names
-                    .get(&members[0])
-                    .is_some_and(|n| dir.join(module).join(format!("{}.antt", n.local)).is_file())
+                em.names.get(&members[0]).is_some_and(|n| {
+                    dir.join(module)
+                        .join(crate::names::override_file(&n.local))
+                        .is_file()
+                })
             })
             && let Some(plan) = unlift::plan_infinitary(em, &members[0], &locals)
         {
@@ -1860,9 +1863,11 @@ pub fn ordered_units(em: &Emitter<'_>, module: &str) -> Vec<(QName, bool)> {
         // was written against
         if let Some(dir) = &em.overrides
             && members.iter().any(|q| {
-                em.names
-                    .get(q)
-                    .is_some_and(|n| dir.join(module).join(format!("{}.antt", n.local)).is_file())
+                em.names.get(q).is_some_and(|n| {
+                    dir.join(module)
+                        .join(crate::names::override_file(&n.local))
+                        .is_file()
+                })
             })
         {
             let why = "a member of this cycle has a hand-written override".to_string();
@@ -2235,7 +2240,7 @@ pub fn emit_module(em: &Emitter<'_>, library: &AnttLibrary, module: &str) -> Mod
             {
                 let stem = p
                     .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
+                    .map(|s| crate::names::override_local(&s.to_string_lossy()))
                     .unwrap_or_default();
                 override_text.insert(stem, text);
             }
@@ -2770,7 +2775,8 @@ fn spliced_override(module: &str, local: &str, text: &str) -> (String, Vec<Strin
         .collect::<Vec<_>>()
         .join("\n");
     let block = format!(
-        "-- OVERRIDE (hand-written: overrides/{module}/{local}.antt)\n{}",
+        "-- OVERRIDE (hand-written: overrides/{module}/{})\n{}",
+        crate::names::override_file(local),
         body.trim_end()
     );
     (block, imports)

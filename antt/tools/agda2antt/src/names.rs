@@ -247,6 +247,44 @@ pub struct Names {
     private: HashMap<String, String>,
 }
 
+/// The file that holds the hand-written override of the declaration 'local': its name with each
+/// character that Windows refuses in a file name written as %XX ('%' too, so that the name can be
+/// read back), then .antt. 'pushout_iso*' is in pushout_iso%2A.antt.
+pub fn override_file(local: &str) -> String {
+    let mut file = String::new();
+    for c in local.chars() {
+        match c {
+            '<' | '>' | ':' | '"' | '\\' | '|' | '?' | '*' | '%' => {
+                file.push_str(&format!("%{:02X}", c as u32))
+            }
+            c => file.push(c),
+        }
+    }
+    file + ".antt"
+}
+
+/// The declaration whose override is in the file with this stem: override_file undone.
+pub fn override_local(stem: &str) -> String {
+    let mut local = String::new();
+    let mut rest = stem;
+    while let Some(at) = rest.find('%') {
+        local.push_str(&rest[..at]);
+        let hex = rest.get(at + 1..at + 3);
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(b) if b.is_ascii() => {
+                local.push(b as char);
+                rest = &rest[at + 3..];
+            }
+            _ => {
+                local.push('%');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    local.push_str(rest);
+    local
+}
+
 /// The last name of a path.
 pub fn last(path: &str) -> &str {
     path.rsplit('.').next().unwrap_or(path)
@@ -608,6 +646,29 @@ impl Names {
         }
         p.set_extension("antt");
         p
+    }
+}
+
+#[cfg(test)]
+mod override_file_tests {
+    use super::{override_file, override_local};
+
+    #[test]
+    fn an_override_file_name_is_one_windows_can_create() {
+        assert_eq!(override_file("pushout_iso*"), "pushout_iso%2A.antt");
+        assert_eq!(override_file("lem₁"), "lem₁.antt");
+        assert_eq!(override_file("a%b"), "a%25b.antt");
+        for bad in ['<', '>', ':', '"', '\\', '|', '?', '*'] {
+            assert!(!override_file(&format!("x{bad}")).contains(bad));
+        }
+    }
+
+    #[test]
+    fn an_override_file_name_reads_back_as_its_declaration() {
+        for local in ["pushout_iso*", "a%b", "f?:g", "lem₁", "plain", "100%"] {
+            let file = override_file(local);
+            assert_eq!(override_local(file.strip_suffix(".antt").unwrap()), local);
+        }
     }
 }
 
