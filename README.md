@@ -106,6 +106,12 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 ## License
 
+## Project Notes
+
+This section was added as part of a GitHub collaboration exercise.
+
+The repository demonstrates the use of version control and collaborative development.
+
 Copyright 2026 Anthropic PBC
 
 The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
