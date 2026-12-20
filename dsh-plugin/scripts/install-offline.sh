@@ -1,34 +1,57 @@
 #!/usr/bin/env bash
-# 离线 / 内网安装：优先用 tgz，找不到就安装当前目录。
+# 离线 / 内网安装。默认使用 web profile 和 dist/ 中最新的 tgz。
 # 用法：
-#   bash scripts/install-offline.sh                 # 用 dist/ 里最新的 tgz
-#   bash scripts/install-offline.sh path/to/pkg.tgz # 指定 tgz
-#   bash scripts/install-offline.sh --dir           # 安装当前目录（本地链接）
+#   bash scripts/install-offline.sh
+#   bash scripts/install-offline.sh --profile tui path/to/pkg.tgz
+#   bash scripts/install-offline.sh --dir
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROFILE=web
 TARGET=""
-for arg in "$@"; do
-  case "$arg" in
-    --dir) TARGET="$(pwd)" ;;
-    -h|--help) sed -n '2,7p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) TARGET="$arg" ;;
+
+while (( $# )); do
+  case "$1" in
+    --profile)
+      if [[ -z "${2:-}" || "$2" == -* ]]; then
+        echo "!! --profile 需要配置名称，例如 web 或 tui" >&2
+        exit 2
+      fi
+      PROFILE="$2"
+      shift 2
+      continue
+      ;;
+    -h|--help) sed -n '2,6p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --dir) candidate="$ROOT" ;;
+    -*) echo "!! 未知参数：$1" >&2; exit 2 ;;
+    /*) candidate="$1" ;;
+    *) candidate="$PWD/$1" ;;
   esac
+  if [[ -n "$TARGET" ]]; then
+    echo "!! 只能指定一个 tgz 或 --dir" >&2
+    exit 2
+  fi
+  TARGET="$candidate"
+  shift
 done
 
-if [ -z "$TARGET" ]; then
-  TARGET="$(ls -1t dist/*.tgz 2>/dev/null | head -1 || true)"
+# dsh 在 profile 目录运行 pnpm，传入绝对路径以免解析到错误的目录。
+if [[ -z "$TARGET" ]]; then
+  for file in "$ROOT"/dist/*.tgz; do
+    if [[ -f "$file" && ( -z "$TARGET" || "$file" -nt "$TARGET" ) ]]; then
+      TARGET="$file"
+    fi
+  done
 fi
 
-if [ -z "$TARGET" ] || [ ! -e "$TARGET" ]; then
+if [[ -z "$TARGET" || ! -e "$TARGET" ]]; then
   echo "!! 找不到安装目标；先运行 npm run pack:offline，或传入 tgz 路径 / --dir" >&2
   exit 1
 fi
 
 if command -v dsh >/dev/null 2>&1; then
-  echo "==> dsh plugin add $TARGET"
-  dsh plugin add "$TARGET"
+  printf '==> dsh plugin --profile %q add %q\n' "$PROFILE" "$TARGET"
+  dsh plugin --profile "$PROFILE" add "$TARGET"
 else
   echo "==> 未找到 dsh 命令。请在网页 Plugins → Add plugin 里选择："
   echo "    $TARGET"

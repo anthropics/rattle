@@ -34,5 +34,5 @@ fi
 
 echo
 echo "==> 安装"
-echo "    dsh plugin add $(pwd)/${TGZ}"
+printf '    dsh plugin --profile web add %q\n' "$PWD/$TGZ"
 echo "    或在网页 Plugins → Add plugin 里选择该 tgz / 本目录"

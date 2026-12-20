@@ -22,13 +22,13 @@ The plugin does **not** bundle the Rattle language or the proof assistant; it po
 ### From npm (recommended)
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 Pin a version:
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle@0.1.0
 ```
 
 ### Offline, from this repository
@@ -38,16 +38,16 @@ No external registry is needed; pack a tgz and install it:
 ```bash
 cd dsh-plugin
 npm run pack:offline          # writes dist/xiaohuangbo-dsh-rattle-<version>.tgz and its sha256
-dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
+bash scripts/install-offline.sh
 ```
 
-Copy the tgz to the target machine and install it the same way. Without the `dsh` command, use **Plugins → Add plugin** and pick a local directory or tgz.
+The script installs the newest archive in `dist/` into the `web` profile. Use `--profile tui` to select another profile, `--dir` to link the plugin directory, or pass a tgz path relative to the current directory. To install a copied archive without the script, run `dsh plugin --profile web add "$PWD/package.tgz"` with the actual filename. Without the `dsh` command, use **Plugins → Add plugin** and pick a local directory or tgz.
 
 ### Private registry (intranet)
 
 ```bash
 npm config set @xiaohuangbo:registry https://npm.example.internal
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 `scripts/setup-mirror.sh` points the default npm registry at npmmirror for faster dependency downloads in mainland China:

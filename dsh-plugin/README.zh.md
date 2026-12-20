@@ -22,13 +22,13 @@ Rattle 是一门类 Rust 的依赖类型语言，契约与证明用 AnTT 书写�
 ### 从 npm（推荐）
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 固定版本：
 
 ```bash
-dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle@0.1.0
 ```
 
 ### 从本仓库离线安装（中国大陆 / 内网）
@@ -38,10 +38,10 @@ dsh plugin add @xiaohuangbo/dsh-rattle@0.1.0
 ```bash
 cd dsh-plugin
 npm run pack:offline          # 生成 dist/xiaohuangbo-dsh-rattle-<版本>.tgz 与 sha256
-dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
+bash scripts/install-offline.sh
 ```
 
-把 tgz 拷到目标机器后同样用 `dsh plugin add <tgz>` 安装。没有 `dsh` 命令时，在网页 **Plugins → Add plugin** 里选本地目录或 tgz。
+脚本默认把 `dist/` 中最新的 tgz 装到 `web` 配置。可用 `--profile tui` 指定其他配置，用 `--dir` 链接插件目录，或传入相对于当前工作目录的 tgz 路径。仅复制了安装包时，运行 `dsh plugin --profile web add "$PWD/package.tgz"`，将文件名换成实际包名。没有 `dsh` 命令时，在网页 **Plugins → Add plugin** 里选本地目录或 tgz。
 
 ### 内网私有 registry
 
@@ -50,7 +50,7 @@ dsh plugin add ./dist/xiaohuangbo-dsh-rattle-0.1.0.tgz
 npm config set @xiaohuangbo:registry https://npm.example.internal
 
 # 2) 安装
-dsh plugin add @xiaohuangbo/dsh-rattle
+dsh plugin --profile web add @xiaohuangbo/dsh-rattle
 ```
 
 `scripts/setup-mirror.sh` 会顺手把 npm 默认 registry 换成 npmmirror（淘宝镜像），加快依赖下载：
