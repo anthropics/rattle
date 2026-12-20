@@ -19,6 +19,8 @@ Rattle 是一门类 Rust 的依赖类型语言，契约与证明用 AnTT 书写�
 
 ## 安装
 
+DSH 在运行时提供 `@deepseek-ai/schemastery` 和 `@deepseek-ai/dsh-typert-protocol`。这两个包在运行时仍然必需，标记为可选同伴依赖是为了让 pnpm 无需在每个 profile 里另装副本。
+
 ### 从 npm（推荐）
 
 ```bash

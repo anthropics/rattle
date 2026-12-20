@@ -19,6 +19,8 @@ The plugin does **not** bundle the Rattle language or the proof assistant; it po
 
 ## Installation
 
+DSH supplies `@deepseek-ai/schemastery` and `@deepseek-ai/dsh-typert-protocol` at runtime. The optional peer metadata lets pnpm install the plugin without local copies in each profile. Both packages are still required at runtime.
+
 ### From npm (recommended)
 
 ```bash

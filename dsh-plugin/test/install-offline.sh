@@ -17,6 +17,7 @@ check_install() {
   local profile="$1"
   shift
   bash plugin/scripts/install-offline.sh "$@"
+  dsh plugin --profile "$profile" peers check
   dsh "$profile" --dump-config > config.yml
   grep -q 'id: dsh-rattle' config.yml
   cmp plugin/index.js "$DSH_HOME/profiles/$profile/node_modules/@xiaohuangbo/dsh-rattle/index.js"
