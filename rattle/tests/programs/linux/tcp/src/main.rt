@@ -50,6 +50,18 @@ fn connect() -> io::Result<(TcpStream, TcpStream)> {
     Ok((client, server))
 }
 
+fn custom_backlog() -> io::Result<()> {
+    let listener = TcpListener::bind_with_backlog("127.0.0.1:0", 4096)?;
+    let _client = TcpStream::connect(listener.local_addr()?)?;
+    let _accepted = listener.accept()?;
+
+    match TcpListener::bind_with_backlog("127.0.0.1:0", 0x8000_0000) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
+        Err(error) => Err(error),
+        Ok(_) => Err(io::Error::from(io::ErrorKind::InvalidData)),
+    }
+}
+
 fn tune() -> io::Result<()> {
     let (client, _server) = connect()?;
     set_quick_ack(&client, 0);
@@ -127,6 +139,7 @@ fn rename() {
 }
 
 fn main() -> io::Result<()> {
+    custom_backlog()?;
     tune()?;
     inspect()?;
     stall()?;
