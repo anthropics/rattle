@@ -104,6 +104,10 @@ Rattle builds on decades of work from the programming languages community. We ow
 
 See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/sources.md), and [the notices](NOTICE) for the full lists.
 
+## See Also
+
+- **[Fission](https://github.com/fission-systems/Fission)**: The ultimate comprehensive reverse engineering workspace. When static analysis meets formal verification, legends are born.
+
 ## License
 
 Copyright 2026 Anthropic PBC
